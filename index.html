@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ESP32 Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{--bg:#ffffff;--card:rgba(0,0,0,.05);--border:rgba(0,0,0,.12);--text:#111827;--dim:#4b5563;--accent:#7c3aed;--temp:#e11d48;--hum:#0891b2;--aqi:#8b5cf6;--dp:#059669;--hi:#ea580c;--pm:#059669}
+  body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:20px 16px}
+  .container{width:100%;max-width:800px;margin:0 auto}
+  .header{text-align:center;margin-bottom:28px}
+  .header .sub{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;font-weight:600}
+  .header h1{font-size:22px;font-weight:800;margin:6px 0 2px;background:linear-gradient(135deg,#f472b6,#8b5cf6,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .header .desc{font-size:12px;color:var(--dim)}
+  .row{display:grid;gap:10px;margin-bottom:10px}
+  .r3{grid-template-columns:1fr 1fr 1fr}
+  .r2{grid-template-columns:1fr 1fr}
+  .r1{grid-template-columns:1fr}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 14px;text-align:center;backdrop-filter:blur(8px)}
+  .card .label{font-size:9px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+  .card .val{font-size:30px;font-weight:800;line-height:1.2}
+  .card .val .u{font-size:12px;font-weight:400;opacity:.4;vertical-align:super}
+  .card .subv{font-size:11px;color:var(--dim);margin-top:4px}
+  .gauge-wrap{position:relative;width:100%;max-width:140px;margin:4px auto}
+  .gauge-wrap svg{width:100%;height:auto}
+  .gauge-wrap .cval{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:22px;font-weight:800;text-align:center;line-height:1.1}
+  .gauge-wrap .cval .cu{font-size:10px;font-weight:400;opacity:.5;display:block}
+  .chart-wrap{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:10px;position:relative}
+  .chart-wrap .ch{width:100%;height:180px;display:block}
+  .chart-wrap .legend{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:10px;font-size:10px}
+  .chart-wrap .legend span{display:flex;align-items:center;gap:4px;color:var(--dim)}
+  .chart-wrap .legend .dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+  .hi-card .val{color:var(--hi)}
+  .dp-card .val{color:var(--dp)}
+  .pm-card .val{color:var(--pm)}
+  .temp-card .val{color:var(--temp)}
+  .hum-card .val{color:var(--hum)}
+  .aqi-card .val{color:var(--aqi)}
+  .alert-panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:10px}
+  .alert-panel .ah{display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+  .alert-panel .ah h3{font-size:12px;font-weight:600;color:var(--dim)}
+  .alert-panel .ah .arrow{transition:transform .25s;font-size:14px;color:var(--dim)}
+  .alert-panel .ah.open .arrow{transform:rotate(180deg)}
+  .alert-panel .ab{padding-top:14px;display:none}
+  .alert-panel .ab.show{display:block}
+  .alert-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .alert-item{background:rgba(0,0,0,.03);border-radius:10px;padding:12px;text-align:left}
+  .alert-item .al{font-size:10px;color:var(--dim);margin-bottom:4px;font-weight:500}
+  .alert-item input[type=range]{width:100%;margin:4px 0;-webkit-appearance:none;height:3px;border-radius:2px;background:var(--border);outline:none}
+  .alert-item input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--bg);cursor:pointer}
+  .alert-item .arv{font-size:11px;color:var(--dim);font-weight:600;margin-top:2px}
+  .alert-badge{display:none;position:fixed;bottom:20px;right:20px;background:#ef4444;color:#fff;padding:12px 20px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 4px 20px rgba(239,68,68,.3);z-index:100;animation:shake .5s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+  .status{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--card);border:1px solid var(--border);border-radius:12px;font-size:11px;color:var(--dim)}
+  .status .dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px}
+  .dot.on{background:#22c55e;animation:pulse 2s infinite}
+  .dot.off{background:#ef4444;animation:none}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .footer{text-align:center;font-size:10px;color:#1f1f35;margin-top:16px}
+  @media(max-width:560px){.r3{grid-template-columns:1fr 1fr}.r2{grid-template-columns:1fr}.alert-grid{grid-template-columns:1fr}.card .val{font-size:24px}}
+</style>
+</head>
+<body>
+
+<div class=container>
+  <div class=header>
+    <div class=sub>ESP32-D0WD-V3 &bull; PMS5003 &bull; MQ-135 &bull; DHT22</div>
+    <h1>Monitor Ambiental</h1>
+    <div class=desc>Partículas suspendidas &bull; Calidad del aire &bull; Tiempo real</div>
+  </div>
+
+  <div class="row r3">
+    <div class="card pm-card"><div class=label>PM1.0</div><div class=val><span id=pm10>--</span><span class=u>µg/m³</span></div></div>
+    <div class="card pm-card"><div class=label>PM2.5</div><div class=val><span id=pm25>--</span><span class=u>µg/m³</span></div></div>
+    <div class="card pm-card"><div class=label>PM10</div><div class=val><span id=pm100>--</span><span class=u>µg/m³</span></div></div>
+  </div>
+
+  <div class="row r3">
+    <div class="card temp-card">
+      <div class=label>Temperatura</div>
+      <div class=gauge-wrap>
+        <svg viewBox="0 0 120 70">
+          <path d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=rgba(0,0,0,.08) stroke-width=8 stroke-linecap=round />
+          <path id=gtemp d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=var(--temp) stroke-width=8 stroke-linecap=round style=transition:dashoffset.5s/>
+        </svg>
+        <div class=cval><span id=gtempv>--</span><span class=cu>°C</span></div>
+      </div>
+    </div>
+    <div class="card hum-card">
+      <div class=label>Humedad</div>
+      <div class=gauge-wrap>
+        <svg viewBox="0 0 120 70">
+          <path d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=rgba(0,0,0,.08) stroke-width=8 stroke-linecap=round />
+          <path id=ghum d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=var(--hum) stroke-width=8 stroke-linecap=round style=transition:dashoffset.5s/>
+        </svg>
+        <div class=cval><span id=ghumv>--</span><span class=cu>%</span></div>
+      </div>
+    </div>
+    <div class="card aqi-card">
+      <div class=label>Calidad Aire</div>
+      <div class=gauge-wrap>
+        <svg viewBox="0 0 120 70">
+          <path d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=rgba(0,0,0,.08) stroke-width=8 stroke-linecap=round />
+          <path id=gaqi d="M10 65 A50 50 0 0 1 110 65" fill=none stroke=var(--aqi) stroke-width=8 stroke-linecap=round style=transition:dashoffset.5s/>
+        </svg>
+        <div class=cval><span id=gaqiv>--</span><span class=cu>AQI</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row r2">
+    <div class="card hi-card">
+      <div class=label>🔥 Sensación Térmica</div>
+      <div class=val><span id=hi>--</span><span class=u>°C</span></div>
+      <div class=subv id=hid>--</div>
+    </div>
+    <div class="card dp-card">
+      <div class=label>💧 Punto de Rocío</div>
+      <div class=val><span id=dp>--</span><span class=u>°C</span></div>
+      <div class=subv id=dpd>--</div>
+    </div>
+  </div>
+
+  <div class="row r3">
+    <div class="card aqi-card">
+      <div class=label>Sensor gases</div>
+      <div class=val><span id=mq>--</span><span class=u>ADC</span></div>
+    </div>
+    <div class="card aqi-card">
+      <div class=label>CO₂ estimado</div>
+      <div class=val><span id=co2>--</span><span class=u>ppm</span></div>
+    </div>
+    <div class="card aqi-card">
+      <div class=label>Índice Calidad Aire</div>
+      <div class=val><span id=aqi>--</span><span class=u>AQI</span></div>
+    </div>
+  </div>
+
+  <div class=chart-wrap>
+    <canvas class=ch id=chart></canvas>
+    <div class=legend>
+      <span><span class=dot style=background:var(--temp)></span>Temperatura</span>
+      <span><span class=dot style=background:var(--hum)></span>Humedad</span>
+    </div>
+  </div>
+  <div class=chart-wrap>
+    <canvas class=ch id=chart-aqi></canvas>
+    <div class=legend>
+      <span><span class=dot style=background:var(--aqi)></span>Índice Calidad Aire</span>
+    </div>
+  </div>
+  <div class=chart-wrap>
+    <canvas class=ch id=chart-mq></canvas>
+    <div class=legend>
+      <span><span class=dot style=background:#f97316></span>Sensor gases (valor crudo ADC)</span>
+    </div>
+  </div>
+  <div class=chart-wrap>
+    <canvas class=ch id=chart-pm></canvas>
+    <div class=legend>
+      <span><span class=dot style=background:var(--pm)></span>PM1.0</span>
+      <span><span class=dot style=background:var(--temp)></span>PM2.5</span>
+      <span><span class=dot style=background:var(--aqi)></span>PM10</span>
+    </div>
+  </div>
+
+  <div class=alert-panel id=alertPanel>
+    <div class=ah id=alertToggle>
+      <h3>⚙️ Configurar Alertas</h3>
+      <span class=arrow>▼</span>
+    </div>
+    <div class=ab id=alertBody>
+      <div class=alert-grid>
+        <div class=alert-item>
+          <div class=al>Temperatura máx</div>
+          <input type=range min=20 max=50 value=35 step=1 id=atemp>
+          <div class=arv id=atempv>35°C</div>
+        </div>
+        <div class=alert-item>
+          <div class=al>Humedad máx</div>
+          <input type=range min=40 max=100 value=85 step=1 id=ahum>
+          <div class=arv id=ahumv>85%</div>
+        </div>
+        <div class=alert-item>
+          <div class=al>AQI máx</div>
+          <input type=range min=50 max=500 value=200 step=5 id=aaqi>
+          <div class=arv id=aaqiv>200</div>
+        </div>
+        <div class=alert-item>
+          <div class=al>Sensación máx</div>
+          <input type=range min=20 max=60 value=40 step=1 id=ahi>
+          <div class=arv id=ahiv>40°C</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class=status>
+    <span><span class="dot off" id=dot></span><span id=st>Desconectado</span></span>
+    <span id=tm>--</span>
+  </div>
+  <div class=footer>ESP32-DHT22 &bull; 192.168.4.1</div>
+</div>
+
+<div class=alert-badge id=alertBadge></div>
+
+<script>
+const URL='http://192.168.4.1'
+const $=id=>document.getElementById(id)
+const canvas=$('chart'),ctx=canvas.getContext('2d')
+const canvas2=$('chart-aqi'),ctx2=canvas2.getContext('2d')
+const canvas3=$('chart-mq'),ctx3=canvas3.getContext('2d')
+const canvas4=$('chart-pm'),ctx4=canvas4.getContext('2d')
+let W,H,W2,H2,W3,H3,W4,H4,dpr
+let hover={c1:-1,c2:-1,c3:-1,c4:-1}
+function resize(){
+  dpr=window.devicePixelRatio||1
+  let r=canvas.parentElement.getBoundingClientRect()
+  W=r.width-32,H=180
+  canvas.width=W*dpr;canvas.height=H*dpr
+  canvas.style.width=W+'px';canvas.style.height=H+'px'
+  ctx.scale(dpr,dpr)
+  r=canvas2.parentElement.getBoundingClientRect()
+  W2=r.width-32,H2=180
+  canvas2.width=W2*dpr;canvas2.height=H2*dpr
+  canvas2.style.width=W2+'px';canvas2.style.height=H2+'px'
+  ctx2.scale(dpr,dpr)
+  r=canvas3.parentElement.getBoundingClientRect()
+  W3=r.width-32,H3=180
+  canvas3.width=W3*dpr;canvas3.height=H3*dpr
+  canvas3.style.width=W3+'px';canvas3.style.height=H3+'px'
+  ctx3.scale(dpr,dpr)
+  r=canvas4.parentElement.getBoundingClientRect()
+  W4=r.width-32,H4=180
+  canvas4.width=W4*dpr;canvas4.height=H4*dpr
+  canvas4.style.width=W4+'px';canvas4.style.height=H4+'px'
+  ctx4.scale(dpr,dpr)
+}
+resize();window.addEventListener('resize',resize)
+
+function setupHover(cvs, w, dataLen, key, padL, padR){
+  cvs.addEventListener('mousemove',e=>{
+    const r=cvs.getBoundingClientRect()
+    const mx=e.clientX-r.left-padL
+    const cw=w-padL-padR
+    const step=cw/(maxPts-1)
+    if(!dataLen())return
+    hover[key]=Math.max(0,Math.min(Math.round(mx/step),dataLen()-1))
+    if(key=='c1')drawChart()
+    else if(key=='c2')drawChartAQI()
+    else if(key=='c3')drawChartMq()
+    else drawChartPm()
+  })
+  cvs.addEventListener('mouseleave',()=>{hover[key]=-1;if(key=='c1')drawChart();else if(key=='c2')drawChartAQI();else if(key=='c3')drawChartMq();else drawChartPm()})
+}
+function tpHover(ctx,x,y,lines){
+  ctx.save()
+  ctx.font='11px Inter,sans-serif'
+  const lw=Math.max(...lines.map(l=>ctx.measureText(l).width))+16
+  const lh=20*lines.length+10
+  let px=x+10,py=y-10-lh
+  if(px+lw>W)px=x-10-lw
+  if(py<0)py=y+10
+  ctx.fillStyle='rgba(255,255,255,.95)'
+  ctx.shadowColor='rgba(0,0,0,.15)';ctx.shadowBlur=8
+  ctx.beginPath();ctx.roundRect(px,py,lw,lh,6);ctx.fill()
+  ctx.shadowBlur=0
+  ctx.strokeStyle='rgba(0,0,0,.12)';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(px,py,lw,lh,6);ctx.stroke()
+  ctx.fillStyle='#111827';ctx.textAlign='left'
+  lines.forEach((l,i)=>ctx.fillText(l,px+8,py+16+i*20))
+  ctx.restore()
+}
+
+const maxPts=120
+const data={t:[],h:[]}
+const dataAqi=[]
+const dataMq=[]
+const dataPm1=[],dataPm25=[],dataPm10=[]
+let alertActive=0
+const alerts=JSON.parse(localStorage.getItem('espAlerts')||JSON.stringify({temp:35,hum:85,aqi:200,hi:40}))
+
+function initAlerts(){
+  const m={atemp:'temp',ahum:'hum',aaqi:'aqi',ahi:'hi'}
+  Object.keys(m).forEach(k=>{
+    const el=$(k),key=m[k]
+    el.value=alerts[key]
+    $(k+'v').textContent=el.value+($(k+'v').textContent.includes('%')?'%':$(k+'v').textContent.includes('C')?'°C':'')
+    el.addEventListener('input',()=>{
+      alerts[key]=+el.value
+      $(k+'v').textContent=el.value+($(k+'v').textContent.includes('%')?'%':$(k+'v').textContent.includes('°C')?'°C':'')
+      localStorage.setItem('espAlerts',JSON.stringify(alerts))
+    })
+  })
+}
+initAlerts()
+
+$('alertToggle').addEventListener('click',()=>{
+  $('alertToggle').classList.toggle('open')
+  $('alertBody').classList.toggle('show')
+})
+
+function aqiColor(v){
+  if(v<=50)return['#22c55e','Excelente']
+  if(v<=100)return['#eab308','Moderado']
+  if(v<=150)return['#f97316','Dañino sensible']
+  if(v<=200)return['#ef4444','Dañino']
+  if(v<=300)return['#a020f0','Muy dañino']
+  return['#7c1d1d','Peligroso']
+}
+
+function heatIdxDesc(hi){
+  if(hi<27)return'Cómodo'
+  if(hi<32)return'Ligeramente cálido'
+  if(hi<38)return'Cálido'
+  if(hi<44)return'Caluroso'
+  if(hi<50)return'Muy caluroso'
+  return'Peligroso'
+}
+
+function dpDesc(d){
+  if(d<10)return'Seco'
+  if(d<15)return'Cómodo'
+  if(d<20)return'Ligeramente húmedo'
+  if(d<24)return'Húmedo'
+  return'Muy húmedo'
+}
+
+function setGauge(id,val,max,color){
+  const p=Math.min(val/max,1)
+  const circ=157
+  const el=$(id)
+  el.style.stroke=color
+  el.style.strokeDasharray=circ
+  el.style.strokeDashoffset=circ-(p*circ)
+}
+
+const now=new Date()
+function drawChart(){
+  const pad={t:25,b:20,l:35,r:10}
+  const cw=W-pad.l-pad.r,ch=H-pad.t-pad.b
+  ctx.clearRect(0,0,W,H)
+  if(!data.t.length)return
+
+  const vmin=-5,vmax=105
+  const vals={t:data.t,h:data.h}
+  const keys=['t','h']
+  const cols={t:'#f43f5e',h:'#06b6d4'}
+
+  ctx.strokeStyle='rgba(0,0,0,.08)'
+  ctx.lineWidth=1
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch/4)*i
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(W-pad.r,y)
+    ctx.stroke()
+    ctx.fillStyle='#6b7280'
+    ctx.font='8px Inter,sans-serif'
+    ctx.textAlign='right'
+    ctx.fillText(Math.round(vmax-(vmax/4)*i),pad.l-4,y+3)
+  }
+
+  keys.forEach(k=>{
+    const arr=data[k]
+    if(arr.length<2)return
+    ctx.beginPath()
+    ctx.strokeStyle=cols[k]
+    ctx.lineWidth=k=='a'?1.5:2.5
+    const step=cw/(maxPts-1)
+    const y0=pad.t
+    arr.forEach((v,i)=>{
+      const x=pad.l+i*step
+      const y=y0+ch-((v-vmin)/(vmax-vmin))*ch
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)
+    })
+    ctx.stroke()
+  })
+
+  // time labels
+  ctx.fillStyle='#6b7280'
+  ctx.font='8px Inter,sans-serif'
+  ctx.textAlign='center'
+  for(let i=0;i<maxPts;i+=30){
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx.fillText(new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),x,H-4)
+  }
+
+  if(hover.c1>=0&&hover.c1<data.t.length){
+    const i=hover.c1
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx.beginPath();ctx.strokeStyle='rgba(0,0,0,.2)';ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.moveTo(x,pad.t);ctx.lineTo(x,H-pad.b);ctx.stroke();ctx.setLineDash([])
+    tpHover(ctx,x,pad.t+30,[
+      `🕐 ${new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES')}`,
+      `🌡 ${data.t[i].toFixed(1)}°C`,
+      `💧 ${data.h[i].toFixed(1)}%`
+    ])
+  }
+}
+
+function drawChartAQI(){
+  const pad={t:25,b:20,l:35,r:10}
+  const cw=W2-pad.l-pad.r,ch=H2-pad.t-pad.b
+  ctx2.clearRect(0,0,W2,H2)
+  if(!dataAqi.length)return
+
+  const vmin=0,vmax=500
+  ctx2.strokeStyle='rgba(0,0,0,.08)'
+  ctx2.lineWidth=1
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch/4)*i
+    ctx2.beginPath();ctx2.moveTo(pad.l,y);ctx2.lineTo(W2-pad.r,y)
+    ctx2.stroke()
+    ctx2.fillStyle='#6b7280'
+    ctx2.font='8px Inter,sans-serif'
+    ctx2.textAlign='right'
+    ctx2.fillText(Math.round(vmax-(vmax/4)*i),pad.l-4,y+3)
+  }
+
+  const step=cw/(maxPts-1)
+
+  if(dataAqi.length>=2){
+    ctx2.beginPath()
+    ctx2.strokeStyle='#a78bfa'
+    ctx2.lineWidth=2
+    dataAqi.forEach((v,i)=>{
+      const x=pad.l+i*step
+      const y=pad.t+ch-((v-vmin)/(vmax-vmin))*ch
+      i===0?ctx2.moveTo(x,y):ctx2.lineTo(x,y)
+    })
+    ctx2.stroke()
+  }
+
+  ctx2.fillStyle='#6b7280'
+  ctx2.font='8px Inter,sans-serif'
+  ctx2.textAlign='center'
+  for(let i=0;i<maxPts;i+=30){
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx2.fillText(new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),x,H2-4)
+  }
+
+  if(hover.c2>=0&&hover.c2<dataAqi.length){
+    const i=hover.c2
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx2.beginPath();ctx2.strokeStyle='rgba(0,0,0,.2)';ctx2.lineWidth=1;ctx2.setLineDash([3,3]);ctx2.moveTo(x,pad.t);ctx2.lineTo(x,H2-pad.b);ctx2.stroke();ctx2.setLineDash([])
+    tpHover(ctx2,x,pad.t+30,[
+      `🕐 ${new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES')}`,
+      `AQI: ${dataAqi[i]}`
+    ])
+  }
+}
+
+function drawChartMq(){
+  const pad={t:25,b:20,l:35,r:10}
+  const cw=W3-pad.l-pad.r,ch=H3-pad.t-pad.b
+  ctx3.clearRect(0,0,W3,H3)
+  if(!dataMq.length)return
+
+  const vmin=0,vmax=4095
+  ctx3.strokeStyle='rgba(0,0,0,.08)'
+  ctx3.lineWidth=1
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch/4)*i
+    ctx3.beginPath();ctx3.moveTo(pad.l,y);ctx3.lineTo(W3-pad.r,y)
+    ctx3.stroke()
+    ctx3.fillStyle='#6b7280'
+    ctx3.font='8px Inter,sans-serif'
+    ctx3.textAlign='right'
+    ctx3.fillText(Math.round(vmax-(vmax/4)*i),pad.l-4,y+3)
+  }
+
+  if(dataMq.length<2)return
+  ctx3.beginPath()
+  ctx3.strokeStyle='#f97316'
+  ctx3.lineWidth=2
+  const step=cw/(maxPts-1)
+  dataMq.forEach((v,i)=>{
+    const x=pad.l+i*step
+    const y=pad.t+ch-((v-vmin)/(vmax-vmin))*ch
+    i===0?ctx3.moveTo(x,y):ctx3.lineTo(x,y)
+  })
+  ctx3.stroke()
+
+  ctx3.fillStyle='#6b7280'
+  ctx3.font='8px Inter,sans-serif'
+  ctx3.textAlign='center'
+  for(let i=0;i<maxPts;i+=30){
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx3.fillText(new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),x,H3-4)
+  }
+
+  if(hover.c3>=0&&hover.c3<dataMq.length){
+    const i=hover.c3
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx3.beginPath();ctx3.strokeStyle='rgba(0,0,0,.2)';ctx3.lineWidth=1;ctx3.setLineDash([3,3]);ctx3.moveTo(x,pad.t);ctx3.lineTo(x,H3-pad.b);ctx3.stroke();ctx3.setLineDash([])
+    tpHover(ctx3,x,pad.t+30,[
+      `🕐 ${new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES')}`,
+      `Sensor gases: ${dataMq[i]} ADC`
+    ])
+  }
+}
+
+function drawChartPm(){
+  const pad={t:25,b:20,l:35,r:10}
+  const cw=W4-pad.l-pad.r,ch=H4-pad.t-pad.b
+  ctx4.clearRect(0,0,W4,H4)
+  if(!dataPm1.length)return
+
+  const all=[...dataPm1,...dataPm25,...dataPm10]
+  const vmin=0,vmax=Math.max(200,...all)
+  const lines=[
+    {arr:dataPm1,color:'#059669'},
+    {arr:dataPm25,color:'#e11d48'},
+    {arr:dataPm10,color:'#8b5cf6'}
+  ]
+  const labels=['PM1.0','PM2.5','PM10']
+
+  ctx4.strokeStyle='rgba(0,0,0,.08)'
+  ctx4.lineWidth=1
+  for(let i=0;i<=4;i++){
+    const y=pad.t+(ch/4)*i
+    ctx4.beginPath();ctx4.moveTo(pad.l,y);ctx4.lineTo(W4-pad.r,y)
+    ctx4.stroke()
+    ctx4.fillStyle='#6b7280'
+    ctx4.font='8px Inter,sans-serif'
+    ctx4.textAlign='right'
+    ctx4.fillText(Math.round(vmax-(vmax/4)*i),pad.l-4,y+3)
+  }
+
+  if(dataPm1.length<2)return
+  const step=cw/(maxPts-1)
+  lines.forEach(l=>{
+    ctx4.beginPath()
+    ctx4.strokeStyle=l.color
+    ctx4.lineWidth=2
+    l.arr.forEach((v,i)=>{
+      const x=pad.l+i*step
+      const y=pad.t+ch-((v-vmin)/(vmax-vmin))*ch
+      i===0?ctx4.moveTo(x,y):ctx4.lineTo(x,y)
+    })
+    ctx4.stroke()
+  })
+
+  ctx4.fillStyle='#6b7280'
+  ctx4.font='8px Inter,sans-serif'
+  ctx4.textAlign='center'
+  for(let i=0;i<maxPts;i+=30){
+    const x=pad.l+i*(cw/(maxPts-1))
+    ctx4.fillText(new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'}),x,H4-4)
+  }
+
+  if(hover.c4>=0&&hover.c4<dataPm1.length){
+    const i=hover.c4,x=pad.l+i*(cw/(maxPts-1))
+    ctx4.beginPath();ctx4.strokeStyle='rgba(0,0,0,.2)';ctx4.lineWidth=1;ctx4.setLineDash([3,3]);ctx4.moveTo(x,pad.t);ctx4.lineTo(x,H4-pad.b);ctx4.stroke();ctx4.setLineDash([])
+    tpHover(ctx4,x,pad.t+30,[
+      `🕐 ${new Date(now-(maxPts-1-i)*2000).toLocaleTimeString('es-ES')}`,
+      `PM1.0: ${dataPm1[i]} µg/m³`,
+      `PM2.5: ${dataPm25[i]} µg/m³`,
+      `PM10: ${dataPm10[i]} µg/m³`
+    ])
+  }
+}
+
+setupHover(canvas,W,()=>data.t.length,'c1',35,10)
+setupHover(canvas2,W2,()=>dataAqi.length,'c2',35,10)
+setupHover(canvas3,W3,()=>dataMq.length,'c3',35,10)
+setupHover(canvas4,W4,()=>dataPm1.length,'c4',35,10)
+
+function checkAlerts(d){
+  let msgs=[]
+  if(d.t>alerts.temp)msgs.push('Temperatura: '+d.t+'°C (máx '+alerts.temp+'°C)')
+  if(d.h>alerts.hum)msgs.push('Humedad: '+d.h+'% (máx '+alerts.hum+'%)')
+  if(d.aqi>alerts.aqi)msgs.push('AQI: '+d.aqi+' (máx '+alerts.aqi+')')
+  if(d.hi>alerts.hi)msgs.push('Sensación: '+d.hi+'°C (máx '+alerts.hi+'°C)')
+  if(msgs.length){
+    const el=$('alertBadge')
+    el.textContent='⚠ '+msgs[0]
+    el.style.display='block'
+    if(msgs.length>1)el.textContent+=' +'+(msgs.length-1)
+    setTimeout(()=>el.style.display='none',8000)
+  }
+}
+
+async function fetchData(){
+  try{
+    const c=new AbortController();setTimeout(()=>c.abort(),4000)
+    const r=await fetch(URL+'/data',{signal:c.signal})
+    if(!r.ok)throw new Error(r.status)
+    const d=await r.json()
+    $('pm10').textContent=d.pv?d.pm10:'--'
+    $('pm25').textContent=d.pv?d.pm25:'--'
+    $('pm100').textContent=d.pv?d.pm100:'--'
+    $('gtempv').textContent=d.t.toFixed(2)
+    $('ghumv').textContent=d.h.toFixed(2)
+    $('gaqiv').textContent=d.aqi
+    $('mq').textContent=d.mq
+    $('co2').textContent=d.co2
+    $('aqi').textContent=d.aqi
+    $('hi').textContent=d.hi.toFixed(1)
+    $('dp').textContent=d.dp.toFixed(1)
+    $('hid').textContent=heatIdxDesc(d.hi)
+    $('dpd').textContent=dpDesc(d.dp)
+
+    setGauge('gtemp',d.t,50,'#f43f5e')
+    setGauge('ghum',d.h,100,'#06b6d4')
+    setGauge('gaqi',d.aqi,500,'#a78bfa')
+
+    const ac=aqiColor(d.aqi)
+    $('gaqiv').parentElement.nextElementSibling&&($('gaqiv').parentElement.nextElementSibling.textContent=ac[1])
+    $('gaqi').style.stroke=ac[0]
+
+    data.t.push(d.t);data.h.push(d.h);dataAqi.push(d.aqi);dataMq.push(d.mq)
+    dataPm1.push(d.pm10);dataPm25.push(d.pm25);dataPm10.push(d.pm100)
+    if(data.t.length>maxPts){data.t.shift();data.h.shift();dataAqi.shift();dataMq.shift();dataPm1.shift();dataPm25.shift();dataPm10.shift()}
+    drawChart();drawChartAQI();drawChartMq();drawChartPm()
+    checkAlerts(d)
+    $('tm').textContent=new Date().toLocaleTimeString('es-ES')
+    $('dot').className='dot on'
+    $('st').textContent='Conectado'
+  }catch{
+    $('dot').className='dot off'
+    $('st').textContent='Desconectado'
+  }
+}
+fetchData()
+setInterval(fetchData,2000)
+</script>
+</body>
+</html>
